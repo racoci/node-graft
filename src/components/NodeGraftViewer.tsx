@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Layout, Model, Actions, TabNode } from "flexlayout-react";
+import "flexlayout-react/style/dark.css";
 
 interface TraitConfig {
   name: string;
@@ -305,6 +307,86 @@ const SENSIBLE_TAGS = [
   "energetics"
 ];
 
+const getDefaultLayout = (lang: "en" | "pt") => {
+  const titles = {
+    graph: lang === "pt" ? "Grafo de Dependências" : "Dependency Library",
+    dag: lang === "pt" ? "Pipeline DAG GPU" : "GPU Pipeline DAG",
+    viewport: lang === "pt" ? "Visualizador 3D" : "3D Prop Viewport",
+    editor: lang === "pt" ? "Editor de Código WGSL" : "WGSL Code Editor",
+    traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
+    refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
+  };
+
+  return {
+    global: {
+      tabEnableClose: true,
+      tabSetEnableMaximize: true,
+      tabSetHeaderHeight: 28,
+      tabSetTabStripHeight: 28,
+    },
+    layout: {
+      type: "row",
+      weight: 100,
+      children: [
+        {
+          type: "tabset",
+          weight: 25,
+          children: [
+            {
+              type: "tab",
+              id: "graph",
+              name: titles.graph,
+              component: "graph"
+            },
+            {
+              type: "tab",
+              id: "dag",
+              name: titles.dag,
+              component: "dag"
+            }
+          ]
+        },
+        {
+          type: "tabset",
+          weight: 50,
+          children: [
+            {
+              type: "tab",
+              id: "viewport",
+              name: titles.viewport,
+              component: "viewport"
+            },
+            {
+              type: "tab",
+              id: "editor",
+              name: titles.editor,
+              component: "editor"
+            }
+          ]
+        },
+        {
+          type: "tabset",
+          weight: 25,
+          children: [
+            {
+              type: "tab",
+              id: "traits",
+              name: titles.traits,
+              component: "traits"
+            },
+            {
+              type: "tab",
+              id: "refactoring",
+              name: titles.refactoring,
+              component: "refactoring"
+            }
+          ]
+        }
+      ]
+    }
+  };
+};
+
 interface NodeGraftViewerProps {
   lang: "en" | "pt";
 }
@@ -315,12 +397,12 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
   const [traits, setTraits] = useState<Record<string, number>>(PROPS_LIBRARY[0].defaultTraits);
   const [activeDagNode, setActiveDagNode] = useState<string>("eval");
 
-  // Multi-window split/close panes (Defaulting to Graph, Viewport, and Traits panel for maximum accessibility!)
-  const [panes, setPanes] = useState<LayoutPane[]>([
-    { id: "pane-left", type: "graph" },
-    { id: "pane-center", type: "viewport" },
-    { id: "pane-right", type: "traits" }
-  ]);
+  // Replace old flex panes state with FlexLayout model
+  const [model, setModel] = useState(() => Model.fromJson(getDefaultLayout(lang)));
+
+  const onModelChange = useCallback((updatedModel: Model) => {
+    setModel(Model.fromJson(updatedModel.toJson(), updatedModel));
+  }, []);
 
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
     "Mechanical Elements": true,
@@ -386,41 +468,35 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
     setNewTagInput("");
   };
 
-  const handleSplit = (id: string) => {
-    const targetIdx = panes.findIndex((p) => p.id === id);
-    if (targetIdx === -1) return;
+  const handleResetWorkspace = () => {
+    setModel(Model.fromJson(getDefaultLayout(lang)));
+  };
 
-    const types: LayoutPane["type"][] = ["refactoring", "dag", "viewport", "graph", "editor", "traits"];
-    const activeTypes = panes.map((p) => p.type);
-    const unusedType = types.find((t) => !activeTypes.includes(t)) || "refactoring";
-
-    const newPane: LayoutPane = {
-      id: `pane-split-${Math.random().toString(36).substr(2, 5)}`,
-      type: unusedType
+  // Synchronize layout tab titles dynamically on language changes
+  useEffect(() => {
+    const titles = {
+      graph: lang === "pt" ? "Grafo de Dependências" : "Dependency Library",
+      dag: lang === "pt" ? "Pipeline DAG GPU" : "GPU Pipeline DAG",
+      viewport: lang === "pt" ? "Visualizador 3D" : "3D Prop Viewport",
+      editor: lang === "pt" ? "Editor de Código WGSL" : "WGSL Code Editor",
+      traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
+      refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
     };
 
-    const nextPanes = [...panes];
-    nextPanes.splice(targetIdx + 1, 0, newPane);
-    setPanes(nextPanes);
-  };
+    Object.entries(titles).forEach(([id, name]) => {
+      try {
+        model.doAction(Actions.updateNodeAttributes(id, { name }));
+      } catch (err) {
+        // Safe check in case the tab was deleted/closed by the user
+      }
+    });
 
-  const handleClosePane = (id: string) => {
-    if (panes.length <= 1) return;
-    setPanes((prev) => prev.filter((p) => p.id !== id));
-  };
+    setModel(Model.fromJson(model.toJson(), model));
+  }, [lang, model]);
 
-  const handleChangePaneType = (id: string, type: LayoutPane["type"]) => {
-    setPanes((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, type } : p))
-    );
-  };
-
-  const handleResetWorkspace = () => {
-    setPanes([
-      { id: "pane-left", type: "graph" },
-      { id: "pane-center", type: "viewport" },
-      { id: "pane-right", type: "traits" }
-    ]);
+  const factory = (node: TabNode) => {
+    const component = node.getComponent();
+    return renderWidget(component as LayoutPane["type"]);
   };
 
   const executeSwapAB = () => {
@@ -1040,7 +1116,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
     const dy = e.clientY - prevMousePos.current.y;
 
     setYaw((prev) => (prev + dx * 0.007) % (Math.PI * 2));
-    setPitch((prev) => Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, prev + dy * 0.007)));
+    setPitch((prev) => Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, prev - dy * 0.007)));
 
     prevMousePos.current = { x: e.clientX, y: e.clientY };
   };
@@ -1495,59 +1571,13 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
         </button>
       </div>
 
-      {/* Main Grid: Responsive layouts that dynamically load the active widgets */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200 dark:divide-zinc-800 min-h-[450px]">
-        {panes.map((pane) => {
-          // Desktop column sizes adjusted dynamically based on active panels
-          let colSpan = "col-span-1 lg:col-span-4";
-          if (pane.type === "viewport" && panes.length === 3) {
-            colSpan = "col-span-1 lg:col-span-5";
-          } else if (pane.type === "graph" && panes.length === 3) {
-            colSpan = "col-span-1 lg:col-span-3";
-          }
-
-          return (
-            <div key={pane.id} className={`${colSpan} flex flex-col h-full bg-white dark:bg-zinc-950/20`}>
-              {/* Individual Pane Controller Header */}
-              <div className="px-3.5 py-2 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
-                <select
-                  value={pane.type}
-                  onChange={(e) => handleChangePaneType(pane.id, e.target.value as LayoutPane["type"])}
-                  className="bg-transparent font-bold text-zinc-700 dark:text-zinc-300 border-none outline-none cursor-pointer focus:ring-1 focus:ring-emerald-500/20 rounded py-0.5 px-1 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-[11px] uppercase tracking-wider"
-                >
-                  <option value="viewport">{d.widgetTitle}</option>
-                  <option value="graph">{d.graphTitle}</option>
-                  <option value="traits">{lang === "pt" ? "Controle de Parâmetros" : "Parameter Controls"}</option>
-                  <option value="editor">{d.editorTitle}</option>
-                  <option value="refactoring">{d.refactHeader}</option>
-                  <option value="dag">GPU Pipeline DAG</option>
-                </select>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleSplit(pane.id)}
-                    title={lang === "pt" ? "Dividir Painel" : "Split Panel"}
-                    className="p-1 text-zinc-400 hover:text-emerald-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded transition-colors text-[11px]"
-                  >
-                    ✂️
-                  </button>
-                  {panes.length > 1 && (
-                    <button
-                      onClick={() => handleClosePane(pane.id)}
-                      title={lang === "pt" ? "Fechar Painel" : "Close Panel"}
-                      className="p-1 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded transition-colors text-[11px]"
-                    >
-                      ✖️
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Rendering selected sub-widget */}
-              <div className="flex-1 flex flex-col">{renderWidget(pane.type)}</div>
-            </div>
-          );
-        })}
+      {/* Main Docking Workspace using FlexLayout-React */}
+      <div className="relative w-full h-[650px] flex-grow bg-zinc-950/25 flexlayout-container border-b border-zinc-200 dark:border-zinc-800">
+        <Layout
+          model={model}
+          factory={factory}
+          onModelChange={onModelChange}
+        />
       </div>
 
       {/* Telemetry Bar */}
