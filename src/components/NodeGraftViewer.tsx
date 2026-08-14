@@ -483,15 +483,22 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
       refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
     };
 
+    let changed = false;
     Object.entries(titles).forEach(([id, name]) => {
       try {
-        model.doAction(Actions.updateNodeAttributes(id, { name }));
+        const node = model.getNodeById(id);
+        if (node && (node as any).getName() !== name) {
+          model.doAction(Actions.updateNodeAttributes(id, { name }));
+          changed = true;
+        }
       } catch (err) {
         // Safe check in case the tab was deleted/closed by the user
       }
     });
 
-    setModel(Model.fromJson(model.toJson(), model));
+    if (changed) {
+      setModel(Model.fromJson(model.toJson(), model));
+    }
   }, [lang, model]);
 
   const factory = (node: TabNode) => {
