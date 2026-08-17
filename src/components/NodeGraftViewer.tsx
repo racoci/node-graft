@@ -347,20 +347,32 @@ const getDefaultLayout = (lang: "en" | "pt") => {
           ]
         },
         {
-          type: "tabset",
+          type: "row",
           weight: 50,
           children: [
             {
-              type: "tab",
-              id: "viewport",
-              name: titles.viewport,
-              component: "viewport"
+              type: "tabset",
+              weight: 50,
+              children: [
+                {
+                  type: "tab",
+                  id: "viewport",
+                  name: titles.viewport,
+                  component: "viewport"
+                }
+              ]
             },
             {
-              type: "tab",
-              id: "editor",
-              name: titles.editor,
-              component: "editor"
+              type: "tabset",
+              weight: 50,
+              children: [
+                {
+                  type: "tab",
+                  id: "editor",
+                  name: titles.editor,
+                  component: "editor"
+                }
+              ]
             }
           ]
         },
@@ -1561,7 +1573,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
   };
 
   return (
-    <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-zinc-950/60 shadow-xl flex flex-col font-sans mb-12">
+    <div className="w-full h-screen flex flex-col font-sans bg-zinc-950 overflow-hidden">
       {/* Workspace Global Controller Header */}
       <div className="bg-zinc-100 dark:bg-zinc-900 px-5 py-3 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap gap-3 items-center justify-between">
         <div className="flex items-center gap-2">
@@ -1579,7 +1591,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
       </div>
 
       {/* Main Docking Workspace using FlexLayout-React */}
-      <div className="relative w-full h-[650px] flex-grow bg-zinc-950/25 flexlayout-container border-b border-zinc-200 dark:border-zinc-800">
+      <div className="relative w-full flex-grow flex-1 min-h-0 bg-zinc-950/25 flexlayout-container border-b border-zinc-200 dark:border-zinc-800">
         <Layout
           model={model}
           factory={factory}
