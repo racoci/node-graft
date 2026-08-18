@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Layout, Model, Actions, TabNode } from "flexlayout-react";
 import "flexlayout-react/style/dark.css";
+import Editor from "@monaco-editor/react";
 
 interface TraitConfig {
   name: string;
@@ -1394,7 +1395,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
 
       case "editor":
         return (
-          <div className="flex-1 p-4 bg-white dark:bg-zinc-950 flex flex-col h-full overflow-y-auto gap-2">
+          <div className="flex-1 p-4 bg-white dark:bg-zinc-950 flex flex-col h-full overflow-hidden gap-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">
                 {d.editorTitle}
@@ -1403,15 +1404,48 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
                 {d.hotReload}
               </span>
             </div>
-            <textarea
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
-                setIsFlattened(false);
-              }}
-              className="w-full flex-1 min-h-[220px] font-mono text-xs p-3.5 bg-zinc-950 text-zinc-200 border border-zinc-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
-              spellCheck="false"
-            />
+            <div className="flex-1 min-h-[220px] rounded-lg border border-zinc-800 overflow-hidden">
+              <Editor
+                height="100%"
+                language="wgsl"
+                theme="vs-dark"
+                value={code}
+                onChange={(val) => {
+                  if (val !== undefined) {
+                    setCode(val);
+                    setIsFlattened(false);
+                  }
+                }}
+                onMount={(editor, monaco) => {
+                  monaco.editor.defineTheme('node-graft-theme', {
+                    base: 'vs-dark',
+                    inherit: true,
+                    rules: [],
+                    colors: {
+                      'editor.background': '#09090b',
+                    }
+                  });
+                  monaco.editor.setTheme('node-graft-theme');
+                }}
+                options={{
+                  minimap: { enabled: false },
+                  fontSize: 12,
+                  fontFamily: "monospace",
+                  lineNumbers: "on",
+                  automaticLayout: true,
+                  scrollBeyondLastLine: false,
+                  cursorBlinking: "smooth",
+                  tabSize: 2,
+                  wordWrap: "on",
+                  padding: { top: 8, bottom: 8 }
+                }}
+                loading={
+                  <div className="flex-1 h-full min-h-[220px] bg-zinc-950 flex items-center justify-center text-xs text-zinc-500 font-mono animate-pulse">
+                    Loading Monaco Editor...
+                  </div>
+                }
+              />
+            </div>
             <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-serif">
               Modify the frontmatter `@trait` definitions or customize the `sdf` function inside the editor above. The UI updates dynamically.
             </div>
