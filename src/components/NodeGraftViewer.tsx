@@ -4,6 +4,15 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Layout, Model, Actions, TabNode } from "flexlayout-react";
 import "flexlayout-react/style/dark.css";
 import Editor from "@monaco-editor/react";
+import FileTreeSidebar from "./FileTreeSidebar";
+import {
+  VFSNode,
+  loadAllNodesFromDB,
+  saveNodeToDB,
+  deleteNodeFromDB,
+  saveAllNodesToDB,
+  DEFAULT_VFS_NODES
+} from "../utils/vfs";
 
 interface TraitConfig {
   name: string;
@@ -51,7 +60,7 @@ interface Category {
 
 interface LayoutPane {
   id: string;
-  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits";
+  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits" | "vfs-tree";
 }
 
 const PROPS_LIBRARY: PropItem[] = [
@@ -316,6 +325,7 @@ const getDefaultLayout = (lang: "en" | "pt") => {
     editor: lang === "pt" ? "Editor de Código WGSL" : "WGSL Code Editor",
     traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
     refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
+    vfsTree: lang === "pt" ? "Arquivos (VFS)" : "Files & Projects",
   };
 
   return {
@@ -333,6 +343,12 @@ const getDefaultLayout = (lang: "en" | "pt") => {
           type: "tabset",
           weight: 25,
           children: [
+            {
+              type: "tab",
+              id: "vfs-tree",
+              name: titles.vfsTree,
+              component: "vfs-tree"
+            },
             {
               type: "tab",
               id: "graph",
@@ -410,6 +426,129 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
   const [traits, setTraits] = useState<Record<string, number>>(PROPS_LIBRARY[0].defaultTraits);
   const [activeDagNode, setActiveDagNode] = useState<string>("eval");
 
+  const [nodes, setNodes] = useState<VFSNode[]>([]);
+  const [activePath, setActivePath] = useState<string>("src/gyroid_core.wgsl");
+
+  // Load VFS nodes on initialization
+  useEffect(() => {
+    async function initVFS() {
+      const dbNodes = await loadAllNodesFromDB();
+      if (dbNodes && dbNodes.length > 0) {
+        setNodes(dbNodes);
+      } else {
+        setNodes(DEFAULT_VFS_NODES);
+        await saveAllNodesToDB(DEFAULT_VFS_NODES);
+      }
+    }
+    initVFS();
+  }, []);
+
+  const activeNode = useMemo(() => {
+    return nodes.find((n) => n.path === activePath && n.type === "file");
+  }, [nodes, activePath]);
+
+  // Keep code state in sync when active node content changes or loads
+  useEffect(() => {
+    if (activeNode && activeNode.content !== undefined) {
+      setCode(activeNode.content);
+    }
+  }, [activeNode]);
+
+  const handleSelectFile = useCallback((path: string) => {
+    setActivePath(path);
+    const filename = path.split("/").pop();
+    if (filename === "gyroid_core.wgsl") {
+      setActivePropId("gyroid-core");
+    } else if (filename === "threaded_bolt.wgsl") {
+      setActivePropId("threaded-bolt");
+    } else if (filename === "industrial_gear.wgsl") {
+      setActivePropId("industrial-gear");
+    } else if (filename === "organic_root.wgsl") {
+      setActivePropId("organic-root");
+    } else if (filename === "scifi_crate.wgsl") {
+      setActivePropId("scifi-crate");
+    }
+  }, []);
+
+  const handleCreateNode = useCallback((path: string, type: "file" | "folder") => {
+    setNodes((prevNodes) => {
+      if (prevNodes.some((n) => n.path === path)) return prevNodes;
+      const newNode: VFSNode = {
+        path,
+        type,
+        content: type === "file" ? `// New ${path.split("/").pop()} shader file` : undefined,
+        isDirty: true,
+        updatedAt: Date.now(),
+      };
+      const nextNodes = [...prevNodes, newNode];
+      saveNodeToDB(newNode);
+      return nextNodes;
+    });
+    if (type === "file") {
+      setActivePath(path);
+    }
+  }, []);
+
+  const handleDeleteNode = useCallback((path: string) => {
+    setNodes((prevNodes) => {
+      deleteNodeFromDB(path);
+      const nodeToDelete = prevNodes.find((n) => n.path === path);
+      if (nodeToDelete && nodeToDelete.type === "folder") {
+        prevNodes.forEach((n) => {
+          if (n.path.startsWith(path + "/")) {
+            deleteNodeFromDB(n.path);
+          }
+        });
+      }
+      return prevNodes.filter((n) => n.path !== path && !n.path.startsWith(path + "/"));
+    });
+    if (activePath === path || activePath.startsWith(path + "/")) {
+      setActivePath("src/gyroid_core.wgsl");
+    }
+  }, [activePath]);
+
+  const handleRenameNode = useCallback((oldPath: string, newName: string) => {
+    const pathParts = oldPath.split("/");
+    pathParts.pop();
+    const newPath = [...pathParts, newName].join("/");
+
+    setNodes((prevNodes) => {
+      if (prevNodes.some((n) => n.path === newPath)) return prevNodes;
+      const nextNodes = prevNodes.map((n) => {
+        if (n.path === oldPath) {
+          const updated = {
+            ...n,
+            path: newPath,
+            isDirty: true,
+            updatedAt: Date.now(),
+          };
+          deleteNodeFromDB(oldPath);
+          saveNodeToDB(updated);
+          return updated;
+        } else if (n.path.startsWith(oldPath + "/")) {
+          const childNewPath = n.path.replace(oldPath + "/", newPath + "/");
+          const updatedChild = {
+            ...n,
+            path: childNewPath,
+            isDirty: true,
+            updatedAt: Date.now(),
+          };
+          deleteNodeFromDB(n.path);
+          saveNodeToDB(updatedChild);
+          return updatedChild;
+        }
+        return n;
+      });
+      return nextNodes;
+    });
+
+    if (activePath === oldPath) {
+      setActivePath(newPath);
+    } else if (activePath.startsWith(oldPath + "/")) {
+      setActivePath(activePath.replace(oldPath + "/", newPath + "/"));
+    }
+  }, [activePath]);
+
   // Replace old flex panes state with FlexLayout model
   const [model, setModel] = useState(() => Model.fromJson(getDefaultLayout(lang)));
 
@@ -463,6 +602,16 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
     setTraits(prop.defaultTraits);
     setIsFlattened(false);
     setOptimizationLog([]);
+
+    // Also update activePath to match the selectProp
+    let targetPath = "src/gyroid_core.wgsl";
+    if (prop.id === "gyroid-core") targetPath = "src/gyroid_core.wgsl";
+    else if (prop.id === "threaded-bolt") targetPath = "src/threaded_bolt.wgsl";
+    else if (prop.id === "industrial-gear") targetPath = "src/industrial_gear.wgsl";
+    else if (prop.id === "organic-root") targetPath = "src/organic_root.wgsl";
+    else if (prop.id === "scifi-crate") targetPath = "src/scifi_crate.wgsl";
+
+    setActivePath(targetPath);
   };
 
   const toggleCategory = (catName: string) => {
@@ -494,6 +643,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
       editor: lang === "pt" ? "Editor de Código WGSL" : "WGSL Code Editor",
       traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
       refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
+      "vfs-tree": lang === "pt" ? "Arquivos (VFS)" : "Files & Projects",
     };
 
     let changed = false;
@@ -1180,6 +1330,18 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
 
   const renderWidget = (type: LayoutPane["type"]) => {
     switch (type) {
+      case "vfs-tree":
+        return (
+          <FileTreeSidebar
+            nodes={nodes}
+            activePath={activePath}
+            onSelectFile={handleSelectFile}
+            onCreateNode={handleCreateNode}
+            onDeleteNode={handleDeleteNode}
+            onRenameNode={handleRenameNode}
+            lang={lang}
+          />
+        );
       case "viewport":
         return (
           <div className="flex-1 flex flex-col bg-zinc-900 p-4 relative min-h-[350px] items-center justify-center">
@@ -1414,6 +1576,21 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
                   if (val !== undefined) {
                     setCode(val);
                     setIsFlattened(false);
+                    setNodes((prevNodes) => {
+                      return prevNodes.map((n) => {
+                        if (n.path === activePath) {
+                          const updated = {
+                            ...n,
+                            content: val,
+                            isDirty: true,
+                            updatedAt: Date.now(),
+                          };
+                          saveNodeToDB(updated);
+                          return updated;
+                        }
+                        return n;
+                      });
+                    });
                   }
                 }}
                 onMount={(editor, monaco) => {
