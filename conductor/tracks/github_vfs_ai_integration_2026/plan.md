@@ -13,20 +13,20 @@
 ---
 
 ## Phase 1: Planning, Architecture and Security Analysis
-- [ ] Task: Conduct planning-phase recursive risk and mitigation analysis.
+- [x] Task: Conduct planning-phase recursive risk and mitigation analysis.
   - *Verification:* Execute the recursive risk analyzer to generate detailed risk mitigation trees 6 levels deep.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/risk_analysis.md` (or inline in `risk_analysis.md`)
 
 ## Phase 2: Core Virtual File System (VFS) & Local Storage
-- [ ] Task: Design the core VFS data models, schemas, and IndexedDB persistence engine.
+- [x] Task: Design the core VFS data models, schemas, and IndexedDB persistence engine.
   - *Verification:* Write vitest/jest unit tests verifying that creating, deleting, and renaming folders and files updates the in-memory state and successfully writes/reads back from IndexedDB.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/vfs_architecture.md`
-- [ ] Task: Implement the File Tree Sidebar Navigation component.
+- [x] Task: Implement the File Tree Sidebar Navigation component.
   - *Verification:* Verify visually that nested folder paths render correctly as collapsible folders, double-clicking files opens them in Monaco Editor, and right-clicking displays a menu of file operations (create, delete, rename).
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/file_tree_ui.md`
 
 ## Phase 3: WGSL Composition & Module Resolution Preprocessor
-- [ ] Task: Build the topological dependency sorter and relative path resolver.
+- [x] Task: Build the topological dependency sorter and relative path resolver.
   - *Verification:* Run a dedicated test script `npm run test:composer` with mock files containing `@import` statements to verify recursive path resolution, circular import detection, and correct output ordering.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/wgsl_composition_resolver.md`
 - [ ] Task: Integrate Composer into the Raymarching Engine.
