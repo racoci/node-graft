@@ -1,0 +1,9 @@
+{
+  "id": "github_vfs_ai_integration_2026",
+  "type": "epic",
+  "status": "new",
+  "title": "GitHub Sync, Virtual File System, WGSL Composition, and AI Assistant Epic",
+  "created_at": "2026-03-10T12:00:00Z",
+  "updated_at": "2026-03-10T12:00:00Z",
+  "description": "Epic track to implement a client-side Virtual File System (VFS), modular WGSL file imports, complete GitHub repository synchronization, version history UI, and client-side AI shader assistant."
+}
