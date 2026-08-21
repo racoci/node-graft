@@ -4,7 +4,10 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { Layout, Model, Actions, TabNode } from "flexlayout-react";
 import "flexlayout-react/style/dark.css";
 import Editor from "@monaco-editor/react";
+import { AlertCircle } from "lucide-react";
 import FileTreeSidebar from "./FileTreeSidebar";
+import GitHubSyncPanel from "./GitHubSyncPanel";
+import { composeWGSL } from "../utils/composer";
 import {
   VFSNode,
   loadAllNodesFromDB,
@@ -60,7 +63,7 @@ interface Category {
 
 interface LayoutPane {
   id: string;
-  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits" | "vfs-tree";
+  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits" | "vfs-tree" | "github-sync";
 }
 
 const PROPS_LIBRARY: PropItem[] = [
@@ -360,6 +363,12 @@ const getDefaultLayout = (lang: "en" | "pt") => {
               id: "dag",
               name: titles.dag,
               component: "dag"
+            },
+            {
+              type: "tab",
+              id: "github-sync",
+              name: lang === "pt" ? "Sincronização GitHub" : "GitHub Sync",
+              component: "github-sync"
             }
           ]
         },
@@ -570,6 +579,34 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
   const [optimizationLog, setOptimizationLog] = useState<string[]>([]);
   const [isFlattened, setIsFlattened] = useState(false);
 
+  // WGSL module composition preprocessor
+  const composedResult = useMemo(() => {
+    if (!activePath || !activePath.endsWith(".wgsl")) {
+      return null;
+    }
+    return composeWGSL(activePath, nodes);
+  }, [activePath, nodes]);
+
+  // Log composition changes
+  useEffect(() => {
+    if (!composedResult) return;
+    if (composedResult.success) {
+      setOptimizationLog((prev) => {
+        const msg = `[${new Date().toLocaleTimeString()}] WGSL COMPOSER: Successfully composed final shader bundle from ${activePath}. Resolved ${composedResult.importedPaths.length} imports.`;
+        if (prev.some((x) => x.includes("WGSL COMPOSER:") && x.includes(activePath))) {
+          return prev;
+        }
+        return [...prev, msg];
+      });
+    } else if (composedResult.error) {
+      setOptimizationLog((prev) => {
+        const msg = `[${new Date().toLocaleTimeString()}] WGSL COMPOSER ERROR: ${composedResult.error}`;
+        if (prev.includes(msg)) return prev;
+        return [...prev, msg];
+      });
+    }
+  }, [composedResult, activePath]);
+
   const [fps, setFps] = useState(60);
   const [verticesCount, setVerticesCount] = useState(0);
   const [trianglesCount, setTrianglesCount] = useState(0);
@@ -709,6 +746,9 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
   };
 
   const parsedTraits = useMemo(() => {
+    if (composedResult && composedResult.success) {
+      return composedResult.traits as TraitConfig[];
+    }
     const traitsList: TraitConfig[] = [];
     const lines = code.split("\n");
     for (const line of lines) {
@@ -733,7 +773,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
       }
     }
     return traitsList;
-  }, [code]);
+  }, [code, composedResult]);
 
   useEffect(() => {
     setTraits((prev) => {
@@ -809,7 +849,7 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
         cancelAnimationFrame(animationFrameId.current);
       }
     };
-  }, [traits, yaw, pitch, code, activePropId, isFlattened]);
+  }, [traits, yaw, pitch, code, activePropId, isFlattened, composedResult, nodes]);
 
   const drawCanvas = () => {
     const canvas = canvasRef.current;
@@ -1342,6 +1382,27 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
             lang={lang}
           />
         );
+      case "github-sync":
+        return (
+          <GitHubSyncPanel
+            nodes={nodes}
+            onSyncVFS={(newNodes) => {
+              setNodes(newNodes);
+              saveAllNodesToDB(newNodes);
+              const active = newNodes.find((n) => n.path === activePath && n.type === "file");
+              if (active && active.content !== undefined) {
+                setCode(active.content);
+              }
+            }}
+            lang={lang}
+            onSelectCommit={(commitSha, commitMsg) => {
+              setOptimizationLog((prev) => [
+                ...prev,
+                `[${new Date().toLocaleTimeString()}] GITHUB SYNC: Selected remote commit ${commitSha.substring(0, 7)}: "${commitMsg}"`
+              ]);
+            }}
+          />
+        );
       case "viewport":
         return (
           <div className="flex-1 flex flex-col bg-zinc-900 p-4 relative min-h-[350px] items-center justify-center">
@@ -1358,6 +1419,21 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
             <div className="absolute top-4 left-4 bg-zinc-950/80 border border-zinc-800/80 rounded px-2.5 py-1 text-[9px] text-zinc-400 font-mono pointer-events-none">
               {d.canvasInstructions}
             </div>
+
+            {composedResult && !composedResult.success && (
+              <div className="absolute inset-0 bg-red-950/95 border border-red-500 rounded-lg p-5 flex flex-col justify-center font-mono text-xs text-red-200 z-10 space-y-3">
+                <div className="flex items-center gap-2 text-red-400 font-bold">
+                  <AlertCircle size={16} />
+                  <span>WGSL MODULE COMPILATION ERROR</span>
+                </div>
+                <div className="p-3 bg-red-900/40 rounded border border-red-500/30 overflow-y-auto max-h-[220px]">
+                  {composedResult.error}
+                </div>
+                <div className="text-[10px] text-red-400/80">
+                  Please fix the import statements or resolve any circular dependencies.
+                </div>
+              </div>
+            )}
 
             {/* Viewport Overlay Controls for Instant Material and Wireframe Swap */}
             <div className="absolute bottom-6 right-6 flex flex-wrap gap-2 pointer-events-auto">

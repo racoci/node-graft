@@ -29,18 +29,18 @@
 - [x] Task: Build the topological dependency sorter and relative path resolver.
   - *Verification:* Run a dedicated test script `npm run test:composer` with mock files containing `@import` statements to verify recursive path resolution, circular import detection, and correct output ordering.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/wgsl_composition_resolver.md`
-- [ ] Task: Integrate Composer into the Raymarching Engine.
+- [x] Task: Integrate Composer into the Raymarching Engine.
   - *Verification:* Verify that editing an imported library file automatically triggers the composer preprocessor, bundles the source, parses merged traits, and hot-reloads the 3D raymarching canvas.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/composer_integration.md`
 
 ## Phase 4: Static GitHub Authenticator & Bi-directional Sync
-- [ ] Task: Implement the Static Authenticator with secure token input and persistence.
+- [x] Task: Implement the Static Authenticator with secure token input and persistence.
   - *Verification:* Verify that entering a GitHub PAT and target repo attempts a credentials test (calling `octokit.rest.users.getAuthenticated()`), sets an active session, and hides the token inputs cleanly with appropriate XSS disclaimers.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/github_auth_sec.md`
-- [ ] Task: Build the Git Data Multi-File Atomic Commit engine (Push).
+- [x] Task: Build the Git Data Multi-File Atomic Commit engine (Push).
   - *Verification:* Make modifications across multiple files in the local VFS, click "Commit & Push", and verify on GitHub that a single new commit is created with correct paths, contents, and commit message.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/atomic_git_commit.md`
-- [ ] Task: Create the Fetch, Pull, and Merge Conflict Resolution UI.
+- [x] Task: Create the Fetch, Pull, and Merge Conflict Resolution UI.
   - *Verification:* Simulate a diverged state (different remote and local head commits). Click "Sync", verify that the conflict modal displays, showing side-by-side Monaco Diff, and select "Keep Local" vs. "Take Remote" to successfully merge.
   - *Documentation:* `conductor/tracks/github_vfs_ai_integration_2026/docs/conflict_management.md`
 
