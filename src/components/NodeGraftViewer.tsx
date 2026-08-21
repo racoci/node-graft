@@ -7,6 +7,8 @@ import Editor from "@monaco-editor/react";
 import { AlertCircle } from "lucide-react";
 import FileTreeSidebar from "./FileTreeSidebar";
 import GitHubSyncPanel from "./GitHubSyncPanel";
+import HistoryPanel from "./HistoryPanel";
+import AIShaderAssistant from "./AIShaderAssistant";
 import { composeWGSL } from "../utils/composer";
 import {
   VFSNode,
@@ -63,7 +65,7 @@ interface Category {
 
 interface LayoutPane {
   id: string;
-  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits" | "vfs-tree" | "github-sync";
+  type: "viewport" | "graph" | "editor" | "refactoring" | "dag" | "traits" | "vfs-tree" | "github-sync" | "history" | "ai-assistant";
 }
 
 const PROPS_LIBRARY: PropItem[] = [
@@ -329,6 +331,8 @@ const getDefaultLayout = (lang: "en" | "pt") => {
     traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
     refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
     vfsTree: lang === "pt" ? "Arquivos (VFS)" : "Files & Projects",
+    history: lang === "pt" ? "Histórico de Commits" : "Commit History",
+    aiAssistant: lang === "pt" ? "Assistente IA" : "AI Assistant",
   };
 
   return {
@@ -369,6 +373,12 @@ const getDefaultLayout = (lang: "en" | "pt") => {
               id: "github-sync",
               name: lang === "pt" ? "Sincronização GitHub" : "GitHub Sync",
               component: "github-sync"
+            },
+            {
+              type: "tab",
+              id: "history",
+              name: titles.history,
+              component: "history"
             }
           ]
         },
@@ -417,6 +427,12 @@ const getDefaultLayout = (lang: "en" | "pt") => {
               id: "refactoring",
               name: titles.refactoring,
               component: "refactoring"
+            },
+            {
+              type: "tab",
+              id: "ai-assistant",
+              name: titles.aiAssistant,
+              component: "ai-assistant"
             }
           ]
         }
@@ -558,6 +574,28 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
     }
   }, [activePath]);
 
+  const handleUpdateFileContent = useCallback((path: string, newContent: string) => {
+    setNodes((prevNodes) => {
+      const updated = prevNodes.map((n) => {
+        if (n.path === path) {
+          const u = {
+            ...n,
+            content: newContent,
+            isDirty: true,
+            updatedAt: Date.now()
+          };
+          saveNodeToDB(u);
+          return u;
+        }
+        return n;
+      });
+      return updated;
+    });
+    if (path === activePath) {
+      setCode(newContent);
+    }
+  }, [activePath]);
+
   // Replace old flex panes state with FlexLayout model
   const [model, setModel] = useState(() => Model.fromJson(getDefaultLayout(lang)));
 
@@ -681,6 +719,8 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
       traits: lang === "pt" ? "Parâmetros do Prop" : "Parameter Controls",
       refactoring: lang === "pt" ? "Otimização AST" : "AST Optimizations",
       "vfs-tree": lang === "pt" ? "Arquivos (VFS)" : "Files & Projects",
+      history: lang === "pt" ? "Histórico de Commits" : "Commit History",
+      "ai-assistant": lang === "pt" ? "Assistente IA" : "AI Assistant",
     };
 
     let changed = false;
@@ -1855,6 +1895,44 @@ export default function NodeGraftViewer({ lang }: NodeGraftViewerProps) {
               <p className="text-[10px] text-zinc-500 font-serif leading-normal">{activeProp.description[lang]}</p>
             </div>
           </div>
+        );
+      case "history":
+        return (
+          <HistoryPanel
+            nodes={nodes}
+            onUpdateFileContent={handleUpdateFileContent}
+            activePath={activePath}
+            lang={lang}
+          />
+        );
+      case "ai-assistant":
+        return (
+          <AIShaderAssistant
+            activePath={activePath}
+            activeCode={code}
+            onUpdateCode={(newCode) => {
+              setCode(newCode);
+              setIsFlattened(false);
+              setNodes((prevNodes) => {
+                return prevNodes.map((n) => {
+                  if (n.path === activePath) {
+                    const updated = {
+                      ...n,
+                      content: newCode,
+                      isDirty: true,
+                      updatedAt: Date.now(),
+                    };
+                    saveNodeToDB(updated);
+                    return updated;
+                  }
+                  return n;
+                });
+              });
+            }}
+            traits={traits}
+            composedResult={composedResult}
+            lang={lang}
+          />
         );
     }
   };
